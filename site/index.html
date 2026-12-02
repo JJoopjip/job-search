@@ -240,7 +240,7 @@ footer{color:var(--mute);font-size:.8rem;margin:24px 0}
     var gc = function(k){return count('grade',function(j){return k==='all'||gradeOf(j)===k;});};
     section('Grade','grade',[['all','Any grade',gc('all')],['A','A',gc('A')],['B','B',gc('B')],['C','C',gc('C')],['D','D',gc('D')],['EF','E / F',gc('EF')]],'Chance of an interview. B and above is worth applying; +/- are grouped with their letter.');
     var mc = function(k){return count('market',function(j){return k==='all'||j.market===k;});};
-    section('Market','market',[['all','All markets',mc('all')],['toronto','Toronto',mc('toronto')],['remote','Remote',mc('remote')],['bangkok','Bangkok',mc('bangkok')]]);
+    section('Market','market',[['all','All markets',mc('all')],['toronto','Toronto',mc('toronto')],['alberta','Alberta',mc('alberta')],['remote','Remote',mc('remote')],['bangkok','Bangkok',mc('bangkok')]]);
     var vc = function(k){return count('verdict',function(j){return k==='all'||j.verdict===k;});};
     section('Verdict','verdict',[['all','Any verdict',vc('all')],['apply','Apply',vc('apply')],['stretch','Stretch',vc('stretch')],['skip','Skip',vc('skip')]]);
     var n = activeFilters(); $('fcount').textContent = n ? ' ('+n+')' : '';

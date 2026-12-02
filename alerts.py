@@ -44,9 +44,9 @@ JOB_PATH_HINTS = ("/jobs/view", "/comm/jobs/view", "viewjob", "/rc/clk", "/pagea
 SKIP_TEXT = re.compile(r"^(view|see|apply|unsubscribe|manage|settings|edit|more|help|privacy|terms|share|save|"
                        r"easy apply|view all|see all|view job|view jobs|see jobs|get the app|open|click)\b", re.I)
 AGE_RE = re.compile(r"\b(\d+\s*(?:hour|hr|day|week|month)s?\s*ago|today|just posted|just now|new)\b", re.I)
-LOC_RE = re.compile(r"(toronto|ontario|\bON\b|canada|remote|bangkok|thailand|กรุงเทพ|mississauga|markham|vaughan|"
+LOC_RE = re.compile(r"(toronto|ontario|alberta|calgary|edmonton|\bAB\b|\bON\b|canada|remote|bangkok|thailand|กรุงเทพ|mississauga|markham|vaughan|"
                     r"brampton|oakville|hybrid|on-site)", re.I)
-LOC_STRONG = re.compile(r"(\((?:remote|hybrid|on-site)\)|,\s*(?:ON|Canada|Ontario)\b|Greater .* Area|^(?:toronto|bangkok|remote)$)", re.I)
+LOC_STRONG = re.compile(r"(\((?:remote|hybrid|on-site)\)|,\s*(?:ON|AB|Canada|Ontario|Alberta)\b|Greater .* Area|^(?:toronto|bangkok|remote)$)", re.I)
 NOISE_LINE = re.compile(r"(free trial|cancel any|premium|land your next|new jobs|applicants?|easy apply|promoted|actively recruiting|be an early applicant|response|"
                         r"viewed|connections?|alumni|salary|benefits|\$|฿|thb|per (?:hour|year))", re.I)
 
@@ -137,8 +137,10 @@ def parse_cards(html, source=""):
 
 def market_of(card):
     t = (card["location"] + " " + card["context"]).lower()
-    if "ottawa" in t or "edmonton" in t or "vancouver" in t:
+    if "ottawa" in t or "vancouver" in t:
         return "unknown"
+    if any(x in t for x in ("alberta", "calgary", "edmonton", ", ab", "red deer", "lethbridge")):
+        return "alberta"
     if any(x in t for x in ("toronto", "mississauga", "markham", "vaughan", "brampton", "oakville", "ontario", ", on")):
         return "toronto"
     if any(x in t for x in ("bangkok", "thailand", "กรุงเทพ")):
