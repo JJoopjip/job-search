@@ -297,6 +297,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 j["gen"] = dict(j["gen"], coverage=gen_coverage(j["gen"]["slug"]))
         d["busy"] = bool(_busy["run"])
         d["runs_today"], d["daily_cap"] = runs_today(), DAILY_CAP
+        try:  # Gmail tokens of a Google app in Testing mode die after 7 days: tell the page when to re-approve
+            d["gmail_token_age_days"] = int((time.time() - int((DATA / "token_issued").read_text())) // 86400)
+        except (OSError, ValueError):
+            d["gmail_token_age_days"] = None
         self._json(200, d)
 
     def _api_jd(self, q):

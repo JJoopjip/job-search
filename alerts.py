@@ -217,6 +217,7 @@ def auth():
     creds = flow.run_local_server(port=8765, open_browser=False, prompt="consent")
     TOKEN_PATH.write_text(creds.to_json())
     TOKEN_PATH.chmod(0o600)
+    (ROOT / "data" / "token_issued").write_text(str(int(__import__("time").time())))  # login date; token.json mtime changes on every refresh
     print(f"Saved {TOKEN_PATH}")
 
 

@@ -480,6 +480,8 @@ footer{color:var(--mute);font-size:.8rem;margin:24px 0}
     $('sub').textContent = n
       ? n+' open jobs' + (h.older||h.closed ? ' ('+(h.older||0)+' older than '+data.max_age_days+' days and '+(h.closed||0)+' taken down are hidden)' : '') + (data.runs_today!=null ? ' · '+data.runs_today+'/'+data.daily_cap+' resume runs today' : '') + (data.generated ? ' · '+String(data.generated).slice(0,10) : '')
       : 'No screening results yet.';
+    var ta = data.gmail_token_age_days;
+    if(ta===null || ta>=5) $('sub').textContent += ta===null ? ' · Gmail login missing: run alerts.py --auth' : ' · Gmail login is '+ta+' days old and expires at 7: run alerts.py --auth';
     if(panelJob){ panelJob = data.jobs.filter(function(x){return x.id===panelJob.id;})[0] || null; if(!panelJob) closePanel(); }
     refresh();
   }).catch(function(){$('sub').textContent='Could not load results.';}); }
