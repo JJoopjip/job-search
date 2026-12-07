@@ -278,6 +278,20 @@ footer{color:var(--mute);font-size:.8rem;margin:24px 0}
     });
   }
 
+  function trackRegrade(box, runId, btn){
+    var t0 = Date.now();
+    function say(txt, err){box.className='status'+(err?' err':''); box.textContent=txt;}
+    (function poll(){
+      say('Regrading… '+Math.round((Date.now()-t0)/1000)+'s (usually under a minute)');
+      fetch(base+'api/run?run='+encodeURIComponent(runId),{cache:'no-store'}).then(function(r){return r.json();}).then(function(s){
+        if(s.state==='running'){ setTimeout(poll,3000); }
+        else if(s.state==='done'){
+          load().then(function(){ var r = s.result||{}; say('Regraded: '+r.old+' → '+r.new+(r.on_board?'':' (below C, leaves the board)')); if(!r.on_board) alert('Regraded '+r.old+' → '+r.new+'. It is below C and will leave the board.'); });
+        } else { btn.disabled=false; say(s.error||'The regrade failed.', true); }
+      }).catch(function(){setTimeout(poll,5000);});
+    })();
+  }
+
   /* ---------- resume actions on a card ---------- */
   function startRun(path, msg, boxes, jobId, kind, btnRow){
     if(!confirm(msg)) return;
@@ -304,7 +318,19 @@ footer{color:var(--mute);font-size:.8rem;margin:24px 0}
       r2.onclick=function(){startRun('api/generate?id='+j.id+'&cover=1','Make a resume AND cover letter with the cheaper (fast) model? Each run costs money and takes a few minutes.',[box],j.id,'resume+cover',row);};
       row.appendChild(r1); row.appendChild(r2);
     } else {
-      box.textContent='No full job description yet, so the resume buttons are off. Ask Claude to find the company posting, or paste the text.';
+      var det = el('details','more'); det.appendChild(el('summary',null,'Paste job description to regrade'));
+      var ta = el('textarea'); ta.rows = 8; ta.placeholder = 'Open the posting, copy the full description, paste it here.'; ta.style.cssText = 'width:100%;box-sizing:border-box;margin:8px 0;font:inherit';
+      var go = el('button','btn primary','Regrade with this description'); go.type='button';
+      go.onclick=function(){
+        var t = ta.value.trim();
+        if(t.length < 200){ box.className='status err'; box.textContent='Paste the full description (at least 200 characters).'; return; }
+        go.disabled = true;
+        fetch(base+'api/regrade?id='+j.id,{method:'POST',headers:HDR,body:JSON.stringify({text:t})}).then(function(r){return r.json();}).then(function(b){
+          if(b.run){ trackRegrade(box, b.run, go); } else { go.disabled=false; box.className='status err'; box.textContent=b.error||'Could not start.'; }
+        });
+      };
+      det.appendChild(ta); det.appendChild(go); row.appendChild(det);
+      box.textContent='Alert card with no description. Paste it above to get a real grade and turn on the resume buttons.';
     }
     c.appendChild(row); c.appendChild(box);
   }

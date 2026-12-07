@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-MAX_AGE_DAYS = 30
+MAX_AGE_DAYS = 14
 CUTOFF = (datetime.date.today() - datetime.timedelta(days=MAX_AGE_DAYS)).isoformat()
 SENIOR_RE = re.compile(r"\b(senior|sr\.?|lead|staff|principal|head)\b", re.I)
 STRONG_OTHER = re.compile(r"(business development|partnership|project manager|program manager|project coordinator|"

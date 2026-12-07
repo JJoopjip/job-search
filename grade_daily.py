@@ -18,6 +18,7 @@ D = ROOT / "data"
 MODEL = os.environ.get("GRADE_MODEL", "sonnet")
 CAP = int(os.environ.get("GRADE_CAP", "0"))  # 0 = no cap: grade everything waiting, newest first; leftovers resume next run
 BATCH = 15
+REGRADE_DESC = 3500  # characters of description sent to the grader (also used by on-demand regrade in server.py)
 # Grading only runs overnight so it does not eat the daytime usage allowance. GRADE_ANYTIME=1 overrides (manual runs).
 WINDOW = (0, 6)  # local hours [start, end)
 
@@ -99,7 +100,7 @@ def main():
         batch = [{k: j[k] for k in KEEP if k in j} for j in sl[i:i + BATCH]]
         # long descriptions are trimmed; the grader needs requirements, not the whole posting
         for j in batch:
-            j["desc"] = (j.get("desc") or "")[:3500]
+            j["desc"] = (j.get("desc") or "")[:REGRADE_DESC]
         (D / "grade_in.json").write_text(json.dumps({"jobs": batch}, indent=1))
         out = D / f"screening_new_daily_{n}.json"
         out.unlink(missing_ok=True)

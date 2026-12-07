@@ -11,7 +11,7 @@ resume generator. Everything is semi-automated: it never applies for you. You re
 1. **Collects jobs** from two places:
    - LinkedIn / Indeed alert emails, read from one Gmail label with a read-only scope (`alerts.py`).
    - Public job-board APIs: Greenhouse, Lever, Ashby, Himalayas (`fetch.py`, boards listed in `sources.json`).
-2. **Pre-filters** by age (30 days), seniority and duplicates (`prefilter.py`). Alert jobs are never dropped.
+2. **Pre-filters** by age (14 days), seniority and duplicates (`prefilter.py`). Alert jobs are never dropped.
 3. **Grades** each job A–F against a written rubric ([RUBRIC.md](RUBRIC.md)), with a three-line "why".
 4. **Serves a mobile page** (`server.py` + `site/index.html`) with filters (source, market, verdict), tabs
    (To review / Interested / Applied / Archived / Excluded) and a job-description viewer.

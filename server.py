@@ -6,6 +6,7 @@ Extra endpoints:
   GET  /api/jd?id=            full job description text (from data/jd_found.json or data/jobs.json)
   POST /api/generate?id=[&cover=1]   run `resume-gen <jd> --fast [--cover]` in the background (one run at a time)
   POST /api/cover?id=         add a cover letter to a resume this page already generated
+  POST /api/regrade?id=       body {"text": "<pasted job description>"}: save the JD and regrade that one job (headless Claude)
   GET  /api/run?run=          status of a background run
   GET  /api/file?id=&file=    download resume/cover PDF or DOCX produced by a run started from this page
 Guards: POST needs the X-Jobs header and a same-host Origin; only jobs listed in screening.json that have a
@@ -33,7 +34,7 @@ RESUME_ROOT = Path(os.environ.get("RESUME_GEN_ROOT", "/home/joopjip/resume_gener
 RESUME_GEN = RESUME_ROOT / "resume-gen"
 RESUME_OUT = RESUME_ROOT / "output"
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 5100
-MAX_AGE_DAYS = int(os.environ.get("JOBS_MAX_AGE_DAYS", "30"))
+MAX_AGE_DAYS = int(os.environ.get("JOBS_MAX_AGE_DAYS", "14"))
 DAILY_CAP = int(os.environ.get("JOBS_DAILY_CAP", "25"))
 RUN_TIMEOUT = 25 * 60
 FILES = {"resume.pdf": "application/pdf", "cover_letter.pdf": "application/pdf",
@@ -45,6 +46,8 @@ ID_RE = re.compile(r"^[0-9a-f]{16}$")
 _lock = threading.Lock()          # guards runs/state files and the single-run slot
 _runs = {}                        # run id -> status dict (in memory)
 _busy = {"run": None}
+_grading = {"id": None}           # one on-demand regrade at a time
+REGRADE_MIN, REGRADE_MAX = 200, 30000  # pasted description length limits (characters)
 
 
 GRADE_ORDER = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C"]  # shown on the board; anything lower (C-, D, E, F) is hidden
@@ -165,6 +168,8 @@ def _worker(run, job_id, kind, text, slug):
             jd.write_text(text + "\n")
             before = _dirs()
             cmd = [str(RESUME_GEN), str(jd), "--fast"] + (["--cover"] if kind == "resume+cover" else [])
+            if os.environ.get("JOBS_RESUME_PAGES") == "2":  # opt in to a 2-page resume (resume-gen --pages=2)
+                cmd.append("--pages=2")
             code = _exec(cmd, logf)
             new = sorted(_dirs() - before, key=lambda n: (RESUME_OUT / n).stat().st_mtime)
             slug = new[-1] if new else None
@@ -187,6 +192,70 @@ def _worker(run, job_id, kind, text, slug):
     finally:
         st["ended"] = time.time()
         _busy["run"] = None
+
+
+def save_pasted_jd(job, text):
+    """Store a pasted description in jd_found.json so the card shows it and the resume buttons work."""
+    with _lock:
+        d = load("jd_found.json", {"found": {}, "not_found": []})
+        d.setdefault("found", {})[job["url"]] = {"text": text, "source_url": "", "pasted": time.strftime("%Y-%m-%d %H:%M")}
+        if isinstance(d.get("not_found"), list):
+            d["not_found"] = [u for u in d["not_found"] if u != job["url"]]
+        tmp = DATA / "jd_found.json.tmp"
+        tmp.write_text(json.dumps(d, indent=1))
+        tmp.replace(DATA / "jd_found.json")
+
+
+def _regrade_worker(run, job, text):
+    """Grade one job with its pasted description and replace its entry in screening.json."""
+    st = _runs[run]
+    i = jid(job["url"], job["title"])
+    fin, fout = DATA / f"regrade_in_{i}.json", DATA / f"screening_new_daily_rg{i}.json"
+    try:
+        import grade_daily as gd  # the nightly grader's prompt and input fields, so both grade by the same rules
+        entry = {k: job[k] for k in gd.KEEP if k in job}
+        entry["desc"], entry["desc_truncated"] = text[:gd.REGRADE_DESC], False
+        fin.write_text(json.dumps({"jobs": [entry]}, indent=1))
+        fout.unlink(missing_ok=True)
+        prompt = gd.PROMPT.format(root=ROOT, n=f"rg{i}").replace("grade_in.json", fin.name) + (
+            " The candidate pasted the full job description into desc, so this job is NOT title-only: grade it on its"
+            " stated requirements.")
+        cmd = ["claude", "-p", prompt, "--model", gd.MODEL, "--permission-mode", "acceptEdits",
+               "--allowedTools", "Read", "Write", "--disallowedTools", "Bash", "WebFetch", "WebSearch",
+               "--no-session-persistence", "--output-format", "json"]
+        r = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
+        try:
+            new = json.loads(fout.read_text())["jobs"][0]
+            assert new.get("verdict") in ("apply", "stretch", "skip") and new.get("grade") and new.get("one_line")
+        except (OSError, ValueError, KeyError, IndexError, AssertionError):
+            low = (r.stdout + r.stderr).lower()
+            msg = "Usage limit reached; try again later." if ("limit" in low or "usage" in low) else "The grader did not return a valid result."
+            return st.update(state="error", error=msg)
+        for k in ("url", "company", "title", "location", "market", "posted", "via"):
+            if k in job:
+                new[k] = job[k]
+        new["regraded"] = time.strftime("%Y-%m-%d")
+        with _lock:
+            scr = load("screening.json", None)
+            hit = next((x for x in (scr or {}).get("jobs", []) if jid(x["url"], x["title"]) == i), None)
+            if hit is None:
+                return st.update(state="error", error="The job is no longer on the board.")
+            old_grade = hit.get("grade")
+            scr["jobs"][scr["jobs"].index(hit)] = new
+            tmp = DATA / "screening.json.tmp"
+            tmp.write_text(json.dumps(scr, indent=1))
+            tmp.replace(DATA / "screening.json")
+        st.update(state="done", result={"old": old_grade, "new": new["grade"], "verdict": new["verdict"],
+                                        "on_board": str(new["grade"]).strip() in GRADE_ORDER})
+    except subprocess.TimeoutExpired:
+        st.update(state="error", error="The grader timed out. Try again.")
+    except Exception as e:  # noqa: BLE001
+        st.update(state="error", error=str(e)[:200])
+    finally:
+        fin.unlink(missing_ok=True)
+        fout.unlink(missing_ok=True)
+        st["ended"] = time.time()
+        _grading["id"] = None
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -226,7 +295,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             st = _runs.get(q.get("run", ""))
             if not st:
                 return self._json(404, {"error": "unknown run"})
-            return self._json(200, {k: v for k, v in st.items() if k in ("state", "files", "error", "kind", "started")})
+            return self._json(200, {k: v for k, v in st.items() if k in ("state", "files", "error", "kind", "started", "result")})
         if path == "/api/file":
             return self._api_file(q)
         if path in ("", "/"):
@@ -338,6 +407,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
             tmp.replace(DATA / "decisions.json")
         self._json(200, {"ok": True, "decision": dec.get(i)})
 
+    def _api_regrade(self, q):
+        i = q.get("id", "")
+        job = find_job(i) if ID_RE.match(i) else None
+        if not job:
+            return self._json(404, {"error": "unknown job"})
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+            if n > 4 * REGRADE_MAX:
+                return self._json(413, {"error": "Too long."})
+            text = str(json.loads(self.rfile.read(n))["text"]).strip()
+        except (ValueError, KeyError, TypeError):
+            return self._json(400, {"error": "bad request"})
+        if not REGRADE_MIN <= len(text) <= REGRADE_MAX:
+            return self._json(400, {"error": f"Paste the full description ({REGRADE_MIN}-{REGRADE_MAX} characters)."})
+        with _lock:
+            if _grading["id"]:
+                return self._json(409, {"error": "Another regrade is in progress. Wait for it to finish."})
+            _grading["id"] = i
+            run = hashlib.sha1(f"rg{i}{time.time()}".encode()).hexdigest()[:12]
+            _runs[run] = {"state": "running", "kind": "regrade", "started": time.time()}
+        save_pasted_jd(job, text)
+        threading.Thread(target=_regrade_worker, args=(run, job, text), daemon=True).start()
+        self._json(202, {"run": run})
+
     # ----------------------------------------------------------------- POST
     def do_POST(self):
         path, q = self._route()
@@ -348,6 +441,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(403, {"error": "forbidden origin"})
         if path == "/api/mark":
             return self._api_mark(q)
+        if path == "/api/regrade":
+            return self._api_regrade(q)
         if path not in ("/api/generate", "/api/cover"):
             return self._json(404, {"error": "not found"})
         i = q.get("id", "")

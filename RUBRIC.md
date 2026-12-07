@@ -8,6 +8,9 @@ The grade answers one question: **how likely is this to get an interview?** Judg
    - Manager or above, or "5+ years" asks beyond the candidate: lose about two notches.
    - Clearly below the candidate (clerical/admin support, assistant, technician): lose about one notch (overqualified screening, low fit).
    - Coordinator / associate / specialist / mid-level PM or BD: no penalty.
+2b. **Markets.** Priority order: Toronto and Remote (Canada) first, Alberta (Calgary, Edmonton) is an expanded market and counts
+   as in-market, with no penalty. Bangkok is lower priority: still in-market, but do not rank it above an equal Canadian job.
+   "Role outside the markets" in rule 5 means outside these.
 3. **Domain.** Health / pharma / medtech / health-tech adds about one notch. A strong non-health BD/PM match can still reach A.
 4. **Title-only jobs (LinkedIn/Indeed alerts with no description).** Graded from title, company and location with no cap.
    They carry a "title only" tag on the card so the weaker evidence is visible.
