@@ -9,6 +9,8 @@ import json
 import os
 import subprocess
 import sys
+import time
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).parent.resolve()
@@ -16,6 +18,44 @@ D = ROOT / "data"
 MODEL = os.environ.get("GRADE_MODEL", "sonnet")
 CAP = int(os.environ.get("GRADE_CAP", "0"))  # 0 = no cap: grade everything waiting, newest first; leftovers resume next run
 BATCH = 15
+# Grading only runs overnight so it does not eat the daytime usage allowance. GRADE_ANYTIME=1 overrides (manual runs).
+WINDOW = (0, 6)  # local hours [start, end)
+
+
+def overnight():
+    return WINDOW[0] <= datetime.now().hour < WINDOW[1]
+
+
+def in_window():
+    return overnight() or os.environ.get("GRADE_ANYTIME") == "1"
+
+
+# Daytime (forced) grading is capped per 5-hour session. The CLI reports cost, not plan percent, so the cap is a dollar
+# budget (list-price equivalent) meant to be ~15% of one session. It is a guess: tune DAY_BUDGET_USD to your plan.
+DAY_BUDGET = float(os.environ.get("DAY_BUDGET_USD", "1.50"))
+SESSION_SECS = 5 * 3600
+USAGE = D / "day_usage.json"
+
+
+def day_spent():
+    try:
+        rows = json.loads(USAGE.read_text())
+    except (OSError, ValueError):
+        return 0.0
+    now = time.time()
+    return sum(r["cost"] for r in rows if now - r["t"] < SESSION_SECS)
+
+
+def day_record(cost):
+    try:
+        rows = json.loads(USAGE.read_text())
+    except (OSError, ValueError):
+        rows = []
+    now = time.time()
+    rows = [r for r in rows if now - r["t"] < SESSION_SECS] + [{"t": now, "cost": cost}]
+    USAGE.write_text(json.dumps(rows))
+
+
 KEEP = ("url", "company", "title", "location", "market", "posted", "via", "source", "desc", "desc_truncated",
         "workplace", "industry", "eligibility", "seniority", "age", "title_match")
 
@@ -33,6 +73,9 @@ Write valid JSON only in that file. Do not write anywhere else. Reply with one l
 
 
 def main():
+    if not in_window():
+        print(f"grade_daily: outside the {WINDOW[0]:02d}:00-{WINDOW[1]:02d}:00 grading window; skipping (set GRADE_ANYTIME=1 to force)")
+        return 0
     sl = json.loads((D / "shortlist.json").read_text()).get("jobs", [])
     if CAP:
         sl = sl[:CAP]
@@ -47,6 +90,12 @@ def main():
     (D / "grade_example.json").write_text(json.dumps(ex, indent=1))
     total = 0
     for n, i in enumerate(range(0, len(sl), BATCH)):
+        if not in_window():
+            print("grade_daily: grading window closed; the rest resumes tonight.")
+            break
+        if not overnight() and day_spent() >= DAY_BUDGET:
+            print(f"grade_daily: daytime budget used (${day_spent():.2f} of ${DAY_BUDGET:.2f} this session); the rest waits.")
+            break
         batch = [{k: j[k] for k in KEEP if k in j} for j in sl[i:i + BATCH]]
         # long descriptions are trimmed; the grader needs requirements, not the whole posting
         for j in batch:
@@ -56,13 +105,20 @@ def main():
         out.unlink(missing_ok=True)
         cmd = ["claude", "-p", PROMPT.format(root=ROOT, n=n), "--model", MODEL, "--permission-mode", "acceptEdits",
                "--allowedTools", "Read", "Write", "--disallowedTools", "Bash", "WebFetch", "WebSearch",
-               "--no-session-persistence"]
+               "--no-session-persistence", "--output-format", "json"]
         try:
             r = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, timeout=1500)
         except subprocess.TimeoutExpired:
             print(f"batch {n}: timed out; skipped (will retry next run)")
             out.unlink(missing_ok=True)
             continue
+        try:
+            res = json.loads(r.stdout)
+            r.stdout = str(res.get("result", ""))
+            if not overnight():
+                day_record(float(res.get("total_cost_usd") or 0))
+        except ValueError:
+            pass
         print(f"batch {n}: exit {r.returncode}; {r.stdout.strip()[:120]}")
         said = (r.stdout + r.stderr).lower()
         try:
