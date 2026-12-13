@@ -230,7 +230,7 @@ footer{color:var(--mute);font-size:.8rem;margin:24px 0}
       f.appendChild(d);
     }
     var nov = function(v){return count('view',function(j){var dd=j.decision&&j.decision.status; return v==='excluded'?!!j.excluded:j.excluded?false:v==='all'?true:v==='review'?!dd:dd===v;});};
-    section('Status','view',[['review','To review',nov('review')],['interested','Interested',nov('interested')],['applied','Applied',nov('applied')],['archived','Archived',nov('archived')],['excluded','Excluded',nov('excluded')],['all','All',nov('all')]]);
+    section('Status','view',[['review','To review',nov('review')],['interested','Interested',nov('interested')],['applied','Applied',nov('applied')],['rejected','Rejected',nov('rejected')],['archived','Archived',nov('archived')],['excluded','Excluded',nov('excluded')],['all','All',nov('all')]]);
     section('Posted','age',AGES.map(function(a){
       var n = count('age',function(j){var d=ageDays(j); return a[2]===null || (d!==null && d<=a[2]);});
       return [a[0],a[1],n, a[2]===null?undefined:ageBand(a[2]===0?0:a[2]-1)];
@@ -485,9 +485,10 @@ footer{color:var(--mute);font-size:.8rem;margin:24px 0}
       var u = safeUrl(j.url);
       if(u){var a=el('a','apply-link','Open posting'); a.href=u; a.target='_blank'; a.rel='noopener noreferrer'; d.appendChild(a);}
       var cur = j.decision && j.decision.status;
-      if(cur){ chip.appendChild(el('span','tag', cur==='interested'?'INTERESTED':cur==='applied'?'APPLIED '+String(j.decision.at||'').slice(0,10):'ARCHIVED')); }
+      if(cur){ chip.appendChild(el('span','tag', cur==='interested'?'INTERESTED':cur==='applied'?'APPLIED '+String(j.decision.at||'').slice(0,10):cur==='rejected'?'REJECTED '+String(j.decision.at||'').slice(0,10):'ARCHIVED')); }
+      if(j.decision && j.decision.mail){ var mm=j.decision.mail; d.appendChild(el('p','status','From your email ('+(mm.date||'')+'): '+(mm.subject||''))); }
       var mk = el('div','mark');
-      [['interested','☆ Interested'],['applied','✓ I applied'],['archived','Archive']].forEach(function(o){
+      [['interested','☆ Interested'],['applied','✓ I applied'],['rejected','✗ Rejected'],['archived','Archive']].forEach(function(o){
         var b = el('button', cur===o[0]?'on':'', cur===o[0]? o[1]+' (undo)' : o[1]); b.type='button';
         b.onclick=function(){ mark(j, cur===o[0] ? 'none' : o[0]); }; mk.appendChild(b);
       });

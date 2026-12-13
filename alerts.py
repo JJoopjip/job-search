@@ -214,7 +214,7 @@ def card_key(url, title, company, location):
 def auth():
     from google_auth_oauthlib.flow import InstalledAppFlow
     flow = InstalledAppFlow.from_client_secrets_file(str(ROOT / "credentials.json"), SCOPES)
-    creds = flow.run_local_server(port=8765, open_browser=False, prompt="consent")
+    creds = flow.run_local_server(port=8765, open_browser=False, prompt="consent", timeout_seconds=900)
     TOKEN_PATH.write_text(creds.to_json())
     TOKEN_PATH.chmod(0o600)
     (ROOT / "data" / "token_issued").write_text(str(int(__import__("time").time())))  # login date; token.json mtime changes on every refresh

@@ -65,7 +65,7 @@ def load(name, default):
 
 
 def screened():
-    return load("screening.json", {"jobs": []}).get("jobs", [])
+    return load("screening.json", {"jobs": []}).get("jobs", []) + load("mail_jobs.json", {"jobs": []}).get("jobs", [])
 
 
 def find_job(i):
@@ -325,7 +325,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         hidden = {"older": 0, "closed": 0, "removed": 0}
         keep = []
         decisions = load("decisions.json", {})
-        for j in d.get("jobs", []):
+        for j in d.get("jobs", []) + load("mail_jobs.json", {"jobs": []}).get("jobs", []):  # mail_jobs: found via application emails
             dec = decisions.get(jid(j["url"], j["title"]))
             if dec and dec.get("status") == "removed":  # you removed it: gone from every tab (undo = delete the entry)
                 hidden["removed"] = hidden.get("removed", 0) + 1
@@ -393,7 +393,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _api_mark(self, q):
         i, st = q.get("id", ""), q.get("status", "")
-        if not (ID_RE.match(i) and find_job(i)) or st not in ("interested", "applied", "archived", "removed", "none"):
+        if not (ID_RE.match(i) and find_job(i)) or st not in ("interested", "applied", "rejected", "archived", "removed", "none"):
             return self._json(400, {"error": "bad request"})
         with _lock:
             dec = load("decisions.json", {})

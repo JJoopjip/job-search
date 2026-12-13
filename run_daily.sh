@@ -14,6 +14,7 @@ flock -n 9 || { echo "$(date '+%F %T') previous run still going; skipping" >> da
   else
     echo "no token.json yet: run alerts.py --auth once (alert emails skipped)"
   fi
+  [ -f token.json ] && $PY applications.py --run --days 14   # application emails -> mark jobs applied / rejected
   python3 prefilter.py && python3 grade_daily.py
   [ -f token.json ] && $PY alerts.py --trash --days 45   # only trashes emails whose jobs are already on the board
 } >> data/daily.log 2>&1
